@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f0f12">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8E%B5%3C/text%3E%3C/svg%3E">
+<title>peaveQa</title>
+<style>
+  :root { --bg:#0f0f12; --panel:#18181d; --card:#1f1f26; --text:#f2f2f5; --muted:#8a8a96; --accent:#ff4d6d; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:var(--bg); color:var(--text); padding-bottom:calc(100px + env(safe-area-inset-bottom)); }
+  header { position:sticky; top:0; z-index:5; background:var(--bg); padding:14px 16px; border-bottom:1px solid #222; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  h1 { font-size:20px; margin:0 8px 0 0; color:var(--accent); letter-spacing:.02em; }
+  form { display:flex; flex:1; min-width:200px; gap:8px; }
+  input[type=search] { flex:1; min-width:0; padding:10px 14px; border-radius:20px; border:1px solid #333; background:var(--panel); color:var(--text); font-size:16px; outline:none; }
+  input[type=search]:focus { border-color:var(--accent); }
+  button { padding:10px 16px; border-radius:20px; border:none; background:var(--accent); color:#fff; font-weight:600; cursor:pointer; font-size:14px; }
+  button.ghost { background:var(--card); color:var(--text); }
+  button:disabled { opacity:.4; cursor:default; }
+  main { padding:16px; }
+  h2 { font-size:14px; color:var(--muted); font-weight:600; margin:8px 0 12px; text-transform:uppercase; letter-spacing:.05em; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(170px,1fr)); gap:14px; }
+  .track { background:var(--card); border-radius:12px; overflow:hidden; cursor:pointer; transition:transform .15s; }
+  .track:hover { transform:translateY(-2px); }
+  .track img { width:100%; aspect-ratio:16/9; object-fit:cover; display:block; background:#000; }
+  .track .info { padding:10px; }
+  .track .title { font-size:14px; font-weight:600; line-height:1.3; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .track .channel { font-size:12px; color:var(--muted); margin-top:4px; }
+  .track .add { margin-top:8px; background:transparent; color:var(--muted); border:1px solid #333; padding:4px 10px; font-size:12px; }
+  .status { color:var(--muted); padding:20px 0; }
+  .error { background:#3a1520; color:#ffb3c1; padding:12px; border-radius:10px; margin:12px 0; }
+  #player-bar { position:fixed; bottom:0; left:0; right:0; background:var(--panel); border-top:1px solid #222; padding:10px 16px calc(10px + env(safe-area-inset-bottom)); display:none; align-items:center; gap:12px; z-index:6; }
+  #player-bar.show { display:flex; }
+  #player-bar .now { flex:1; min-width:0; }
+  #player-bar .now .title { font-size:14px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #player-bar .now .sub { font-size:12px; color:var(--muted); }
+  #player-bar .ctrl { padding:8px 12px; }
+  /* Hidden YouTube player that actually plays the audio (must stay on-screen-sized, not display:none) */
+  #yt-holder { position:fixed; bottom:0; right:0; width:200px; height:113px; opacity:0.01; pointer-events:none; z-index:-1; }
+  .queue-item { display:flex; align-items:center; gap:10px; padding:8px; border-radius:10px; background:var(--card); margin-bottom:8px; }
+  .queue-item.active { outline:2px solid var(--accent); }
+  .queue-item img { width:80px; aspect-ratio:16/9; object-fit:cover; border-radius:6px; cursor:pointer; }
+  .queue-item .t { flex:1; font-size:14px; min-width:0; cursor:pointer; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .queue-item button { padding:4px 10px; font-size:12px; }
+  .queue-actions { display:flex; gap:8px; margin-bottom:10px; }
+  .hint { font-size:12px; color:var(--muted); margin-top:20px; line-height:1.5; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>&#9835; peaveQa</h1>
+  <form id="search-form">
+    <input type="search" id="q" placeholder="Search songs, artists, albums..." autocomplete="off">
+    <button type="submit">Search</button>
+  </form>
+  <button class="ghost" id="home-btn">Trending</button>
+</header>
+
+<main>
+  <div id="error" class="error" style="display:none"></div>
+  <h2 id="section-title">Trending music</h2>
+  <div id="results" class="grid"></div>
+
+  <section style="margin-top:28px">
+    <h2>Queue</h2>
+    <div class="queue-actions">
+      <button class="ghost" id="clear-btn">Clear queue</button>
+    </div>
+    <div id="queue"></div>
+    <p id="queue-empty" class="status">Your queue is empty. Click "+ Queue" on any track.</p>
+  </section>
+
+  <p class="hint">Music keeps playing when you switch apps or lock your phone, as long as the browser allows it. On Android Chrome, lock-screen controls appear automatically. On iPhone, keep Safari open or add the site to your Home Screen for best results.</p>
+</main>
+
+<div id="player-bar">
+  <div class="now">
+    <div class="title" id="now-title">Nothing playing</div>
+    <div class="sub" id="now-sub"></div>
+  </div>
+  <button class="ghost ctrl" id="prev-btn" aria-label="Previous">&#9664;&#9664;</button>
+  <button class="ctrl" id="toggle-btn" aria-label="Play/Pause">&#9658;</button>
+  <button class="ghost ctrl" id="next-btn" aria-label="Next">&#9654;&#9654;</button>
+</div>
+
+<div id="yt-holder"><div id="yt-player"></div></div>
+
+<script src="config.js"></script>
+<script>
+(function () {
+  const CFG = window.MUSIC_CONFIG || {};
+  const API = 'https://www.googleapis.com/youtube/v3';
+  const $ = (id) => document.getElementById(id);
+
+  let queue = JSON.parse(localStorage.getItem('peaveqa-queue') || '[]');
+  let current = parseInt(localStorage.getItem('peaveqa-index') || '-1', 10);
+  if (current >= queue.length) current = -1;
+  let ytPlayer = null;
+  let playerReady = false;
+  let pendingVideo = null;
+  let wantPlaying = false; // user intent, used to resume after the tab is hidden
+
+  // ---------- YouTube IFrame API ----------
+  window.onYouTubeIframeAPIReady = function () {
+    ytPlayer = new YT.Player('yt-player', {
+      height: '113', width: '200',
+      playerVars: { playsinline: 1 },
+      events: {
+        onReady: () => {
+          playerReady = true;
+          if (pendingVideo) loadVideo(pendingVideo, true);
+        },
+        onStateChange: (e) => {
+          const S = YT.PlayerState;
+          if (e.data === S.ENDED) return next();
+          if (e.data === S.PLAYING) wantPlaying = true;
+          if (e.data === S.PAUSED) wantPlaying = false;
+          const playing = e.data === S.PLAYING;
+          $('toggle-btn').innerHTML = playing ? '&#10074;&#10074;' : '&#9658;';
+          if ('mediaSession' in navigator) {
+            navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
+          }
+        }
+      }
+    });
+  };
+  const tag = document.createElement('script');
+  tag.src = 'https://www.youtube.com/iframe_api';
+  document.body.appendChild(tag);
+
+  // If the browser pauses the player when the tab is hidden, resume it.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && wantPlaying && ytPlayer && playerReady) {
+      setTimeout(() => {
+        if (ytPlayer.getPlayerState() !== YT.PlayerState.PLAYING) ytPlayer.playVideo();
+      }, 500);
+    }
+  });
+
+  // ---------- Lock screen / notification controls (Media Session) ----------
+  function setMediaSession(v) {
+    if (!('mediaSession' in navigator)) return;
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: v.title,
+      artist: v.channel,
+      album: 'peaveQa',
+      artwork: [{ src: v.thumb, sizes: '320x180', type: 'image/jpeg' }]
+    });
+    navigator.mediaSession.setActionHandler('play', () => ytPlayer && ytPlayer.playVideo());
+    navigator.mediaSession.setActionHandler('pause', () => ytPlayer && ytPlayer.pauseVideo());
+    navigator.mediaSession.setActionHandler('nexttrack', next);
+    navigator.mediaSession.setActionHandler('previoustrack', prev);
+  }
+
+  function loadVideo(v, autoplay) {
+    if (!playerReady) { pendingVideo = v; return; }
+    pendingVideo = null;
+    if (autoplay) ytPlayer.loadVideoById(v.id);
+    else ytPlayer.cueVideoById(v.id);
+    $('now-title').textContent = v.title;
+    $('now-sub').textContent = v.channel;
+    $('player-bar').classList.add('show');
+    document.title = v.title + ' · peaveQa';
+    setMediaSession(v);
+  }
+
+  // ---------- Queue ----------
+  function saveQueue() {
+    localStorage.setItem('peaveqa-queue', JSON.stringify(queue));
+    localStorage.setItem('peaveqa-index', String(current));
+    renderQueue();
+  }
+
+  function addToQueue(v) {
+    if (queue.some(x => x.id === v.id)) return;
+    queue.push(v);
+    saveQueue();
+    if (current === -1) playIndex(queue.length - 1);
+  }
+
+  function playIndex(i) {
+    if (i < 0 || i >= queue.length) return;
+    current = i;
+    wantPlaying = true;
+    loadVideo(queue[i], true);
+    saveQueue();
+  }
+
+  function next() { if (current + 1 < queue.length) playIndex(current + 1); }
+  function prev() { if (current > 0) playIndex(current - 1); }
+
+  function removeAt(i) {
+    queue.splice(i, 1);
+    if (i < current) current--;
+    else if (i === current) {
+      current = -1;
+      wantPlaying = false;
+      if (ytPlayer && playerReady) ytPlayer.stopVideo();
+      $('player-bar').classList.remove('show');
+    }
+    saveQueue();
+  }
+
+  function clearQueue() {
+    queue = []; current = -1; wantPlaying = false;
+    if (ytPlayer && playerReady) ytPlayer.stopVideo();
+    $('player-bar').classList.remove('show');
+    saveQueue();
+  }
+
+  function renderQueue() {
+    const box = $('queue');
+    $('queue-empty').style.display = queue.length ? 'none' : 'block';
+    box.innerHTML = '';
+    queue.forEach((v, i) => {
+      const row = document.createElement('div');
+      row.className = 'queue-item' + (i === current ? ' active' : '');
+      row.innerHTML = `<img src="${v.thumb}" alt=""><div class="t">${escapeHtml(v.title)}</div><button class="ghost">&#10005;</button>`;
+      row.querySelector('img').onclick = () => playIndex(i);
+      row.querySelector('.t').onclick = () => playIndex(i);
+      row.querySelector('button').onclick = () => removeAt(i);
+      box.appendChild(row);
+    });
+  }
+
+  // ---------- Search / trending ----------
+  function setError(msg) {
+    const e = $('error');
+    if (!msg) { e.style.display = 'none'; return; }
+    e.textContent = msg; e.style.display = 'block';
+  }
+
+  function renderResults(items) {
+    const box = $('results');
+    box.innerHTML = '';
+    if (!items.length) { box.innerHTML = '<p class="status">No results.</p>'; return; }
+    items.forEach(v => {
+      const card = document.createElement('div');
+      card.className = 'track';
+      card.innerHTML = `
+        <img src="${v.thumb}" alt="">
+        <div class="info">
+          <div class="title">${escapeHtml(v.title)}</div>
+          <div class="channel">${escapeHtml(v.channel)}</div>
+          <button class="add">+ Queue</button>
+        </div>`;
+      const playNow = () => { addToQueue(v); playIndexFor(v); };
+      card.querySelector('img').onclick = playNow;
+      card.querySelector('.title').onclick = playNow;
+      card.querySelector('.add').onclick = (ev) => { ev.stopPropagation(); addToQueue(v); };
+      box.appendChild(card);
+    });
+  }
+
+  function playIndexFor(v) {
+    const i = queue.findIndex(x => x.id === v.id);
+    if (i !== -1) playIndex(i);
+  }
+
+  async function apiGet(path, params) {
+    if (!CFG.apiKey || CFG.apiKey.startsWith('PASTE_')) {
+      throw new Error('No API key set. Open config.js and paste your YouTube Data API key.');
+    }
+    const url = new URL(API + path);
+    Object.entries({ ...params, key: CFG.apiKey }).forEach(([k, v]) => url.searchParams.set(k, v));
+    const res = await fetch(url);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error?.message || 'YouTube API error ' + res.status);
+    return data;
+  }
+
+  function mapItems(items, idOf) {
+    return items.map(it => ({
+      id: idOf(it),
+      title: decodeHtml(it.snippet.title),
+      channel: decodeHtml(it.snippet.channelTitle),
+      thumb: (it.snippet.thumbnails.medium || it.snippet.thumbnails.default).url
+    }));
+  }
+
+  async function search(q) {
+    setError('');
+    $('section-title').textContent = `Results for "${q}"`;
+    $('results').innerHTML = '<p class="status">Searching...</p>';
+    try {
+      const data = await apiGet('/search', {
+        part: 'snippet', type: 'video', videoCategoryId: '10', maxResults: 24, q
+      });
+      renderResults(mapItems(data.items || [], it => it.id.videoId));
+    } catch (err) {
+      $('results').innerHTML = '';
+      setError(err.message);
+    }
+  }
+
+  async function trending() {
+    setError('');
+    $('section-title').textContent = 'Trending music';
+    $('results').innerHTML = '<p class="status">Loading...</p>';
+    try {
+      const data = await apiGet('/videos', {
+        part: 'snippet', chart: 'mostPopular', videoCategoryId: '10',
+        regionCode: CFG.region || 'PH', maxResults: 24
+      });
+      renderResults(mapItems(data.items || [], it => it.id));
+    } catch (err) {
+      $('results').innerHTML = '';
+      setError(err.message);
+    }
+  }
+
+  // ---------- Helpers ----------
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+  function decodeHtml(s) {
+    const t = document.createElement('textarea'); t.innerHTML = s; return t.value;
+  }
+
+  // ---------- Wire up ----------
+  $('search-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const q = $('q').value.trim();
+    if (q) search(q); else trending();
+  });
+  $('home-btn').onclick = trending;
+  $('clear-btn').onclick = clearQueue;
+  $('toggle-btn').onclick = () => {
+    if (!ytPlayer || !playerReady || current === -1) return;
+    if (ytPlayer.getPlayerState() === YT.PlayerState.PLAYING) {
+      wantPlaying = false; ytPlayer.pauseVideo();
+    } else {
+      wantPlaying = true; ytPlayer.playVideo();
+    }
+  };
+  $('next-btn').onclick = next;
+  $('prev-btn').onclick = prev;
+
+  renderQueue();
+  trending();
+  // Restore the last track (cued, not auto-played) once the player is ready
+  const restore = setInterval(() => {
+    if (playerReady && current !== -1 && queue[current]) {
+      clearInterval(restore);
+      loadVideo(queue[current], false);
+    }
+  }, 300);
+})();
+</script>
+</body>
+</html>
