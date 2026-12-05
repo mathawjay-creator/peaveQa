@@ -3,6 +3,6 @@
 // 2. In Google Cloud Console, restrict the key to HTTP referrers:
 //    https://YOUR-GITHUB-USERNAME.github.io/*
 window.MUSIC_CONFIG = {
-  apiKey: 'PASTE_YOUR_YOUTUBE_API_KEY_HERE',
+  apiKey: 'AIzaSyAmANa7n0cjHJlyOjmf-xLbJqxqIIUyB84',
   region: 'PH' // Country code for the Trending list
 };
